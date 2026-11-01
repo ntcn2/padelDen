@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logout } from "@/lib/repositories/auth";
@@ -17,6 +18,12 @@ const ITEMS = [
 export default function AdminSidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const nav = useRef(null);
+
+  // На телефоне меню листается по горизонтали — подкручиваем к открытому разделу
+  useEffect(() => {
+    nav.current?.querySelector(".admin-nav__link--active")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
 
   return (
     <aside className="admin-sidebar">
@@ -30,7 +37,7 @@ export default function AdminSidebar() {
         Top Padel Admin
       </div>
 
-      <nav className="admin-nav">
+      <nav ref={nav} className="admin-nav">
         {ITEMS.map((item) => {
           const active = item.exact
             ? pathname === item.href

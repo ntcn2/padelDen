@@ -191,6 +191,7 @@
     scrollbar-width: none;
     margin: 0 calc(var(--page-margin) * -1);
     padding-inline: var(--page-margin);
+    scroll-padding-inline: var(--page-margin);
   }
 
   .hero__slider::-webkit-scrollbar {
