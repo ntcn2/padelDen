@@ -1535,3 +1535,82 @@ input.tb-score:disabled {
 .tb-panel .tb-match__meta .tb-chip--xs {
   border-color: rgba(194, 226, 60, 0.25);
 }
+
+/* описание категории */
+.tb-cat__info {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.75;
+}
+
+.tb-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tb-desc textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.tb-desc-text {
+  margin: 0 0 16px;
+  max-width: 720px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* механика «с группами» */
+.tb-group .tb-table {
+  min-width: 560px;
+}
+
+.tb-group .tb-place {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.tb-gmatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  padding: 24px;
+}
+
+.tb-draw__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 24px 16px;
+}
+
+.tb-draw__empty {
+  margin: 0;
+  padding: 0 24px 16px;
+  opacity: 0.7;
+}
+
+.tb-draw .tb-bulk__actions {
+  padding: 0 24px 24px;
+}
+
+.tb-draw .tb-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

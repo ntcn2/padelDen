@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import AutoRefresh from "@/components/tournament/AutoRefresh";
 import TournamentBoard from "@/components/tournament/TournamentBoard";
+import GroupsBoard from "@/components/tournament/GroupsBoard";
 import { getTournament } from "@/lib/repositories/tournament";
 
 // Счёт меняется во время игр — всегда отдаём свежие данные
@@ -44,7 +45,11 @@ export default async function TournamentPage({ params }) {
 
       <section className="tournament">
         <div className="tournament__inner">
-          <TournamentBoard cats={tournament.categories} />
+          {tournament.mode === "groups" ? (
+            <GroupsBoard cats={tournament.categories} />
+          ) : (
+            <TournamentBoard cats={tournament.categories} />
+          )}
           {tournament.archived ? null : <AutoRefresh />}
         </div>
       </section>

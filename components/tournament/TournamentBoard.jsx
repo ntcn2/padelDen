@@ -34,18 +34,18 @@ import {
   winner,
 } from "@/lib/tournament";
 
-const cx = (...parts) => parts.filter(Boolean).join(" ");
+export const cx = (...parts) => parts.filter(Boolean).join(" ");
 const digits = (v) => v.replace(/\D/g, "").slice(0, 2);
 
 // 1 пара, 2 пары, 5 пар
-function plural(n, [one, few, many]) {
+export function plural(n, [one, few, many]) {
   const d = n % 10;
   const dd = n % 100;
   const word = d === 1 && dd !== 11 ? one : d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many;
   return `${n} ${word}`;
 }
-const pairs = (n) => plural(n, ["пара", "пары", "пар"]);
-const matches = (n) => plural(n, ["матч", "матча", "матчей"]);
+export const pairs = (n) => plural(n, ["пара", "пары", "пар"]);
+export const matches = (n) => plural(n, ["матч", "матча", "матчей"]);
 
 /**
  * Категории турнира: карточки, а под ними — две сетки и таблица открытой
@@ -153,6 +153,8 @@ function CategoryCard({ cat, ci, active, onClick, onRemove }) {
             <span>{loserCount(cat) > 0 ? `${pairs(loserCount(cat))} · ${matches(matchCount(cat, "lo"))}` : "не проводится"}</span>
           </span>
         </span>
+
+        {cat.info ? <span className="tb-cat__info">{cat.info}</span> : null}
 
         <span className="tb-cat__bottom">
           {champ !== null ? (
@@ -273,7 +275,7 @@ function Board({ cat, ci, editable, edit, onRemove }) {
                   if (!confirm("Очистить категорию: имена пар, счета, время и победителей? Название останется.")) return;
                   edit((c) => {
                     const size = c.size;
-                    Object.assign(c, newCategory(ci), { name: c.name, group: c.group });
+                    Object.assign(c, newCategory(ci), { name: c.name, group: c.group, info: c.info });
                     resizeCategory(c, size);
                   });
                 }}
@@ -287,6 +289,21 @@ function Board({ cat, ci, editable, edit, onRemove }) {
           ) : null}
         </div>
       </div>
+
+      {editable ? (
+        <label className="tb-desc">
+          Описание категории
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={cat.info}
+            placeholder="Например: взнос, призы, место проведения. Показывается рядом с датой старта."
+            onChange={(e) => edit((c) => { c.info = e.target.value; })}
+          />
+        </label>
+      ) : cat.info ? (
+        <p className="tb-desc-text">{cat.info}</p>
+      ) : null}
 
       {editable ? (
         <div className="tb-board__infos">
@@ -367,7 +384,7 @@ function BulkPanel({ cat, edit, onClose }) {
 
 /* ---------- сетка ---------- */
 
-function Bracket({ cat, br, editable, edit }) {
+export function Bracket({ cat, br, editable, edit }) {
   const scroller = useRef(null);
   const scroll = (dir) => scroller.current?.scrollBy({ left: dir * 380, behavior: "smooth" });
 
@@ -376,7 +393,9 @@ function Bracket({ cat, br, editable, edit }) {
       <div className="tb-panel__head">
         <h3>{br === "up" ? "Верхняя сетка" : "Нижняя сетка"}</h3>
         <p>
-          {br === "up"
+          {cat.lockNames
+            ? `${pairs(cat.size)} из групп. Победитель матча проходит дальше, проигравший выбывает.`
+            : br === "up"
             ? `${pairs(cat.size)}. Победитель матча проходит дальше, проигравший в ${firstRoundShort(cat)} попадает в нижнюю сетку.${
                 cat.size < bracketSize(cat.size) ? " Пары без соперника проходят первый круг автоматически." : ""
               }`
@@ -437,11 +456,11 @@ function Bracket({ cat, br, editable, edit }) {
   );
 }
 
-function Avatar({ cat, t }) {
+export function Avatar({ cat, t }) {
   return (
     <span className="tb-ava">
       {initials(cat, t)}
-      <i>{t + 1}</i>
+      <i>{cat.nums ? cat.nums[t] : t + 1}</i>
     </span>
   );
 }
@@ -532,7 +551,7 @@ function MatchCard({ cat, br, r, i, editable, edit }) {
   );
 }
 
-function TeamRow({ cat, br, r, i, k, t, match, w, ready, bye, badSets, editable, edit, editMatch }) {
+export function TeamRow({ cat, br, r, i, k, t, match, w, ready, bye, badSets, editable, edit, editMatch }) {
   if (t === BYE) {
     return (
       <div className="tb-row">
@@ -563,7 +582,7 @@ function TeamRow({ cat, br, r, i, k, t, match, w, ready, bye, badSets, editable,
     );
   }
 
-  const nameEditable = editable && br === "up" && r === 0;
+  const nameEditable = editable && br === "up" && r === 0 && !cat.lockNames;
   const noShow = match.wo === k;
   const scoreOff = !ready || isWalkover(match);
   const state = w === null ? "" : w === t ? "win" : "lose";

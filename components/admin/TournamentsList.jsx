@@ -9,16 +9,16 @@ import {
   deleteTournament,
   setTournamentArchived,
 } from "@/lib/repositories/tournament";
-import { tournamentSummary } from "@/lib/tournament";
+import { MODE_NAMES, modeOf, summarize } from "@/lib/tournament-groups";
 
 export default function TournamentsList({ tournaments }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
 
-  async function handleCreate() {
+  async function handleCreate(mode) {
     setCreating(true);
     try {
-      const id = await createTournament();
+      const id = await createTournament(mode);
       router.push(`/admin/tournament/${id}`);
     } finally {
       setCreating(false);
@@ -45,9 +45,14 @@ export default function TournamentsList({ tournaments }) {
             Текущие турниры показываются на сайте первыми, архивные — ниже, в блоке «Архив». Ненужный турнир можно удалить совсем.
           </p>
         </div>
-        <button type="button" className="admin-btn admin-btn--accent" onClick={handleCreate} disabled={creating}>
-          {creating ? "Создаём…" : "+ Создать турнир"}
-        </button>
+        <div className="admin-row__actions">
+          <button type="button" className="admin-btn admin-btn--accent" onClick={() => handleCreate("bracket")} disabled={creating}>
+            {creating ? "Создаём…" : "+ Турнир с сетками"}
+          </button>
+          <button type="button" className="admin-btn admin-btn--accent" onClick={() => handleCreate("groups")} disabled={creating}>
+            {creating ? "Создаём…" : "+ Турнир с группами"}
+          </button>
+        </div>
       </div>
 
       {tournaments.length === 0 ? (
@@ -55,13 +60,13 @@ export default function TournamentsList({ tournaments }) {
       ) : (
         <div className="admin-list">
           {tournaments.map((t) => {
-            const { played, total } = tournamentSummary(t.categories);
+            const { played, total } = summarize(t.categories);
             return (
               <div key={t.id} className="admin-row">
                 <div className="admin-row__body">
                   <div className="admin-row__title">{t.title || "Без названия"}</div>
                   <div className="admin-row__meta">
-                    {t.categories.length} категорий · {played} из {total} матчей сыграно · создан{" "}
+                    {MODE_NAMES[modeOf(t.categories)]} · {t.categories.length} категорий · {played} из {total} матчей сыграно · создан{" "}
                     {new Date(t.createdAt).toLocaleDateString("ru-RU")}
                   </div>
                 </div>

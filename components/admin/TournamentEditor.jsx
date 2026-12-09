@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import TournamentBoard from "@/components/tournament/TournamentBoard";
+import GroupsBoard from "@/components/tournament/GroupsBoard";
+import { MODE_NAMES } from "@/lib/tournament-groups";
 import { TrashIcon } from "@/components/Icons";
 import { deleteTournament, saveTournament } from "@/lib/repositories/tournament";
 
@@ -24,6 +26,7 @@ export default function TournamentEditor({ tournament }) {
     subtitle: tournament.subtitle,
     archived: tournament.archived,
     categories: tournament.categories,
+    mode: tournament.mode,
   });
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
@@ -104,6 +107,7 @@ export default function TournamentEditor({ tournament }) {
             />
             <span className="admin-field__hint">Показывается под названием на сайте.</span>
           </div>
+          <p className="admin-field__hint">Механика турнира: <b>{MODE_NAMES[data.mode]}</b> (выбирается при создании и не меняется).</p>
           <label className="admin-checkbox">
             <input
               type="checkbox"
@@ -125,11 +129,11 @@ export default function TournamentEditor({ tournament }) {
         </div>
       </div>
 
-      <TournamentBoard
-        cats={data.categories}
-        editable
-        onChange={(categories) => update({ categories })}
-      />
+      {data.mode === "groups" ? (
+        <GroupsBoard cats={data.categories} editable onChange={(categories) => update({ categories })} />
+      ) : (
+        <TournamentBoard cats={data.categories} editable onChange={(categories) => update({ categories })} />
+      )}
     </>
   );
 }

@@ -1,15 +1,9 @@
 import Link from "next/link";
-import { champion, teamNames, tournamentSummary } from "@/lib/tournament";
+import { MODE_NAMES, modeOf, summarize } from "@/lib/tournament-groups";
 
 // Карточка турнира в списке на /tournament
 export default function TournamentCard({ tournament }) {
-  const { played, total } = tournamentSummary(tournament.categories);
-  const champs = tournament.categories
-    .map((cat) => {
-      const t = champion(cat, "up");
-      return t === null ? null : `${cat.name}: ${teamNames(cat, t).filter(Boolean).join(" / ")}`;
-    })
-    .filter(Boolean);
+  const { played, total, champs } = summarize(tournament.categories);
 
   return (
     <Link
@@ -17,7 +11,7 @@ export default function TournamentCard({ tournament }) {
       className={`tb-tour${tournament.archived ? " tb-tour--archived" : ""}`}
     >
       <span className="tb-tour__top">
-        <span className="tb-tour__status">{tournament.archived ? "Архив" : "Идёт"}</span>
+        <span className="tb-tour__status">{tournament.archived ? "Архив" : "Идёт"} · {MODE_NAMES[modeOf(tournament.categories)]}</span>
         <span className="tb-tour__arrow">↗</span>
       </span>
 
@@ -36,7 +30,7 @@ export default function TournamentCard({ tournament }) {
           <small>/{total}</small>
         </span>
         <span className="tb-tour__sub">
-          {champs.length ? `🏆 ${champs.length} из ${tournament.categories.length} категорий завершены` : "матчей сыграно"}
+          {champs ? `🏆 ${champs} из ${tournament.categories.length} категорий завершены` : "матчей сыграно"}
         </span>
       </span>
     </Link>
