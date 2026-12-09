@@ -6,7 +6,7 @@ import TournamentBoard from "@/components/tournament/TournamentBoard";
 import GroupsBoard from "@/components/tournament/GroupsBoard";
 import { MODE_NAMES } from "@/lib/tournament-groups";
 import { TrashIcon } from "@/components/Icons";
-import { deleteTournament, saveTournament } from "@/lib/repositories/tournament";
+import { deleteTournament, saveTournament, setTournamentPublished } from "@/lib/repositories/tournament";
 
 const SAVE_DELAY = 700;
 
@@ -21,6 +21,8 @@ const STATUS_TEXT = {
 export default function TournamentEditor({ tournament }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const [published, setPublished] = useState(tournament.published);
+  const [publishing, setPublishing] = useState(false);
   const [data, setData] = useState({
     title: tournament.title,
     subtitle: tournament.subtitle,
@@ -58,6 +60,21 @@ export default function TournamentEditor({ tournament }) {
         setError(err instanceof Error ? err.message : "Не удалось сохранить");
       }
     }, SAVE_DELAY);
+  }
+
+  async function handlePublish() {
+    const next = !published;
+    if (!next && !confirm("Снять турнир с публикации? Он пропадёт с сайта, пока вы снова не нажмёте «Опубликовать».")) return;
+    setPublishing(true);
+    try {
+      await setTournamentPublished(tournament.id, next);
+      setPublished(next);
+    } catch (err) {
+      setStatus("error");
+      setError(err instanceof Error ? err.message : "Не удалось изменить публикацию");
+    } finally {
+      setPublishing(false);
+    }
   }
 
   async function handleDelete() {
@@ -108,14 +125,29 @@ export default function TournamentEditor({ tournament }) {
             <span className="admin-field__hint">Показывается под названием на сайте.</span>
           </div>
           <p className="admin-field__hint">Механика турнира: <b>{MODE_NAMES[data.mode]}</b> (выбирается при создании и не меняется).</p>
-          <label className="admin-checkbox">
-            <input
-              type="checkbox"
-              checked={data.archived}
-              onChange={(e) => update({ archived: e.target.checked })}
-            />
-            В архиве
-          </label>
+          <div className="admin-field">
+            <label>Статус на сайте</label>
+            <p className="admin-field__hint">
+              <b>{!published ? "Черновик — на сайте не виден" : data.archived ? "Опубликован, в архиве" : "Опубликован"}</b>
+            </p>
+            <div className="admin-row__actions">
+              <button
+                type="button"
+                className={`admin-btn admin-btn--sm ${published ? "admin-btn--secondary" : "admin-btn--accent"}`}
+                onClick={handlePublish}
+                disabled={publishing}
+              >
+                {publishing ? "…" : published ? "Снять с публикации" : "Опубликовать"}
+              </button>
+              <button
+                type="button"
+                className="admin-btn admin-btn--secondary admin-btn--sm"
+                onClick={() => update({ archived: !data.archived })}
+              >
+                {data.archived ? "Вернуть из архива" : "В архив"}
+              </button>
+            </div>
+          </div>
           <div>
             <button
               type="button"

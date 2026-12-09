@@ -8,6 +8,7 @@ import {
   createTournament,
   deleteTournament,
   setTournamentArchived,
+  setTournamentPublished,
 } from "@/lib/repositories/tournament";
 import { MODE_NAMES, modeOf, summarize } from "@/lib/tournament-groups";
 
@@ -23,6 +24,11 @@ export default function TournamentsList({ tournaments }) {
     } finally {
       setCreating(false);
     }
+  }
+
+  async function handlePublish(t) {
+    await setTournamentPublished(t.id, !t.published);
+    router.refresh();
   }
 
   async function handleArchive(t) {
@@ -70,12 +76,15 @@ export default function TournamentsList({ tournaments }) {
                     {new Date(t.createdAt).toLocaleDateString("ru-RU")}
                   </div>
                 </div>
-                <span className={`admin-badge ${t.archived ? "admin-badge--off" : "admin-badge--on"}`}>
-                  {t.archived ? "Архив" : "Текущий"}
+                <span className={`admin-badge ${t.published && !t.archived ? "admin-badge--on" : "admin-badge--off"}`}>
+                  {!t.published ? "Черновик" : t.archived ? "В архиве" : "Опубликован"}
                 </span>
                 <div className="admin-row__actions">
+                  <button type="button" className="admin-btn admin-btn--secondary admin-btn--sm" onClick={() => handlePublish(t)}>
+                    {t.published ? "Снять с публикации" : "Опубликовать"}
+                  </button>
                   <button type="button" className="admin-btn admin-btn--secondary admin-btn--sm" onClick={() => handleArchive(t)}>
-                    {t.archived ? "Вернуть из архива" : "В архив"}
+                    {t.archived ? "Из архива" : "В архив"}
                   </button>
                   <Link href={`/admin/tournament/${t.id}`} className="admin-btn admin-btn--secondary admin-btn--sm">
                     <EditIcon width={14} height={14} /> Открыть
