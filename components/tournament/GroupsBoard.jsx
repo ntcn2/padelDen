@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Avatar, Bracket, TeamRow, cx, matches, pairs, plural } from "@/components/tournament/TournamentBoard";
-import { MAX_TEAMS, formatStart, newRounds, matchResult, parseTeams, shuffle, teamLine, teamNames, toRoman } from "@/lib/tournament";
+import { BYE, MAX_TEAMS, counts, formatStart, newRounds, participants, matchResult, parseTeams, shuffle, teamLine, teamNames, toRoman } from "@/lib/tournament";
 import {
   GROUP_SIZES,
   allGroupsDone,
@@ -21,6 +21,7 @@ import {
   playoffRoundName,
   playoffView,
   qualifiers,
+  topPlaces,
   resetGroupsResults,
   resizeGroups,
   schedule,
@@ -135,7 +136,7 @@ function GroupsCard({ cat, ci, active, onClick }) {
         </span>
         <span>
           <span>Плей-офф</span>
-          <span>с {playoffRoundName(cat)} · {pairs(G * 2)}</span>
+          <span>с {playoffRoundName(cat)} · {pairs(qualifiers(cat.size))}</span>
         </span>
       </span>
 
@@ -296,7 +297,7 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
             В группе <b>{pairs(groupSize(cat.size))} · {matches(schedule(cat.size).length)}</b>
           </span>
           <span className="tb-chip">
-            В плей-офф <b>{pairs(groupsCount(cat.size) * 2)} · с {playoffRoundName(cat)}</b>
+            В плей-офф <b>{pairs(qualifiers(cat.size))} · с {playoffRoundName(cat)}</b>
           </span>
         </div>
       ) : null}
@@ -362,7 +363,10 @@ function GroupPanel({ cat, g, editable, edit }) {
       <div className="tb-panel__head">
         <h3>Группа {groupLetter(g)}</h3>
         <p>
-          {pairs(groupSize(cat.size))}, каждая играет с каждой. Первые два места выходят в плей-офф.
+          {pairs(groupSize(cat.size))}, каждая играет с каждой.{" "}
+          {cat.size === 12
+            ? "Победитель группы сразу выходит в 1/4, второе и третье места играют 1/8."
+            : "Первые два места выходят в плей-офф."}
           {done ? "" : " Очная встреча при равенстве побед учитывается, когда сыграны все матчи группы."}
         </p>
       </div>
@@ -380,8 +384,8 @@ function GroupPanel({ cat, g, editable, edit }) {
           </thead>
           <tbody>
             {rows.map(({ t, st, place }) => (
-              <tr key={t} className={done && place <= 2 ? "is-top" : ""}>
-                <td className="tb-place">{done && place <= 2 ? `✓ ${place}` : place}</td>
+              <tr key={t} className={done && place <= topPlaces(cat.size) ? "is-top" : ""}>
+                <td className="tb-place">{done && place <= topPlaces(cat.size) ? `✓ ${place}` : place}</td>
                 <td>
                   <div className="tb-pair-cell">
                     <Avatar cat={cat} t={t} />
@@ -523,7 +527,12 @@ function Playoff({ cat, editable, edit }) {
     });
   }
 
-  const pairsList = cat.draw ? Array.from({ length: cat.draw.length / 2 }, (_, i) => [cat.draw[2 * i], cat.draw[2 * i + 1]]) : [];
+  // Матчи первого круга по жеребьёвке; у победителя группы при 12 парах — проход
+  const firstRound = cat.draw
+    ? Array.from({ length: counts(view).up[0] }, (_, i) => participants(view, "up", 0, i)).map((p) =>
+        p.map((slot) => (slot === BYE ? null : cat.draw[slot]))
+      )
+    : [];
 
   return (
     <>
@@ -531,14 +540,18 @@ function Playoff({ cat, editable, edit }) {
         <div className="tb-panel__head">
           <h3>Плей-офф</h3>
           <p>
-            Победитель группы играет со вторым местом другой группы. Пары определяет жеребьёвка после того, как сыграны все группы.
+            {cat.size === 12
+              ? "Победители групп сразу выходят в 1/4. Вторые и третьи места играют 1/8 (второе место против третьего места другой группы), победители 1/8 играют в 1/4 с победителями групп."
+              : "Победитель группы играет со вторым местом другой группы."}{" "}
+            Пары определяет жеребьёвка после того, как сыграны все группы.
           </p>
         </div>
         {cat.draw ? (
           <div className="tb-draw__list">
-            {pairsList.map(([a, b], i) => (
+            {firstRound.map(([a, b], i) => (
               <span key={i} className="tb-chip">
-                {playoffRoundName(cat)} #{i + 1} <b>{drawLabel(a)} — {drawLabel(b)}</b>
+                {playoffRoundName(cat)} #{i + 1}{" "}
+                <b>{b ? `${drawLabel(a)} — ${drawLabel(b)}` : `${drawLabel(a)} — сразу в 1/4`}</b>
               </span>
             ))}
           </div>
@@ -567,13 +580,16 @@ const MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
 function Results({ cat }) {
   const rows = groupsStandings(cat);
-  const q = groupsCount(cat.size) * 2;
+  const q = qualifiers(cat.size);
   return (
     <section className="tb-panel tb-results">
       <div className="tb-panel__head">
         <h3>Таблица результатов</h3>
         <p>
-          Места 1–{q} разыгрываются в плей-офф, остальные определяются по результатам групп. Обновляется по мере ввода счёта.
+          {q === cat.size
+            ? "Все места разыгрываются в плей-офф."
+            : `Места 1–${q} разыгрываются в плей-офф, остальные определяются по результатам групп.`}{" "}
+          Обновляется по мере ввода счёта.
         </p>
       </div>
       <div className="tb-table-wrap">
