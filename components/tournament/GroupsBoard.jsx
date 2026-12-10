@@ -244,7 +244,7 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
                 type="button"
                 className="tb-btn"
                 onClick={() => {
-                  if (!confirm("Сбросить все счета и жеребьёвку плей-офф в этой категории? Имена останутся.")) return;
+                  if (!confirm("Сбросить все счета и жеребьёвку плей-офф в этой категории? Имена, корты и время останутся.")) return;
                   edit(resetGroupsResults);
                 }}
               >
@@ -316,6 +316,7 @@ function schemeText({ groups, adv }) {
 }
 
 const sameGroups = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const PLACE_TEXT = "Счета и жеребьёвка плей-офф в этой категории сбросятся. Корты, время и список участников останутся. Продолжить?";
 const LOSE_TEXT = "Счета, корты, время и жеребьёвка в этой категории сбросятся. Список участников останется. Продолжить?";
 
 // Схема (группы и выход) и распределение участников по группам
@@ -332,7 +333,7 @@ function GroupsConfig({ cat, edit }) {
   }
 
   function place(random) {
-    if (hasProgress(cat) && !confirm(LOSE_TEXT)) return;
+    if (hasProgress(cat) && !confirm(PLACE_TEXT)) return;
     edit((c) => placeRoster(c, random));
   }
 

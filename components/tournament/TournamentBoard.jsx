@@ -19,6 +19,7 @@ import {
   matchResult,
   newCategory,
   newRounds,
+  clearScores,
   parseTeams,
   participants,
   playedCount,
@@ -259,10 +260,11 @@ function Board({ cat, ci, editable, edit, onRemove }) {
                 type="button"
                 className="tb-btn"
                 onClick={() => {
-                  if (!confirm("Сбросить все счета и победителей в этой категории? Имена останутся.")) return;
+                  if (!confirm("Сбросить все счета и победителей в этой категории? Имена, корты и время останутся.")) return;
                   edit((c) => {
-                    c.up = newRounds("up", c.size);
-                    c.lo = newRounds("lo", c.size);
+                    // корты и время матчей остаются
+                    c.up = c.up.map((round) => round.map(clearScores));
+                    c.lo = c.lo.map((round) => round.map(clearScores));
                   });
                 }}
               >
