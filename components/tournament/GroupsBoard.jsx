@@ -302,6 +302,15 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
 
 const ADV_TEXT = { 1: "1 место", 2: "1 и 2 места" };
 
+// Раскладывает N пар по G группам поровну: 14 на 4 → 4, 4, 3, 3. null — если
+// так не выйдет (в группе должно быть от GROUP_MIN до GROUP_MAX пар).
+function distribute(n, g) {
+  const base = Math.floor(n / g);
+  const extra = n % g;
+  if (base < GROUP_MIN || base + (extra ? 1 : 0) > GROUP_MAX) return null;
+  return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
 function GroupsConfig({ cat, edit }) {
   const [msg, setMsg] = useState("");
   const G = cat.groups.length;
@@ -321,14 +330,43 @@ function GroupsConfig({ cat, edit }) {
     edit((c) => setGroupsConfig(c, groups, adv));
   }
 
-  function setCount(n) {
-    const groups = Array.from({ length: n }, (_, g) => cat.groups[g] ?? cat.groups[cat.groups.length - 1] ?? GROUP_MIN);
+  // Число групп, при которых N пар раскладываются и плей-офф складывается
+  const fitting = (n) =>
+    Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).filter((g) => distribute(n, g) && validConfig(g, cat.adv));
+
+  function tooMany(n, g) {
+    const ok = fitting(n);
+    setMsg(
+      `${pairs(n)} нельзя разложить на ${groupsWord(g)}: в группе должно быть от ${GROUP_MIN} до ${GROUP_MAX} пар. ` +
+        (ok.length ? `Для ${pairs(n)} подойдёт групп: ${ok.join(", ")}.` : `Для ${pairs(n)} при «${ADV_TEXT[cat.adv]}» подходящего числа групп нет.`)
+    );
+  }
+
+  function setTotal(n) {
+    const groups = distribute(n, G);
+    if (!groups) return tooMany(n, G);
+    apply(groups, cat.adv);
+  }
+
+  function setCount(g) {
+    const groups = distribute(cat.size, g);
+    if (!groups) return tooMany(cat.size, g);
     apply(groups, cat.adv);
   }
 
   return (
     <div className="tb-config">
       <div className="tb-board__infos">
+        <label className="tb-chip">
+          Пар всего
+          <select value={cat.size} onChange={(e) => setTotal(+e.target.value)}>
+            {Array.from({ length: MAX_GROUP_TEAMS - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="tb-chip">
           Групп
           <select value={G} onChange={(e) => setCount(+e.target.value)}>
@@ -352,7 +390,7 @@ function GroupsConfig({ cat, edit }) {
           </select>
         </label>
         <span className="tb-chip tb-chip--accent">
-          Всего {pairs(cat.size)} · в плей-офф {pairs(q)} · с {playoffRoundName(cat)}
+          {cat.size * 2} игроков · в плей-офф {pairs(q)} · с {playoffRoundName(cat)}
         </span>
       </div>
       <div className="tb-board__infos">
