@@ -2,11 +2,9 @@
 
 import { useRef, useState } from "react";
 import { Avatar, Bracket, TeamRow, cx, matches, pairs, plural } from "@/components/tournament/TournamentBoard";
-import { BYE, counts, formatStart, newRounds, participants, matchResult, parseTeams, shuffle, teamLine, teamNames, toRoman } from "@/lib/tournament";
+import { BYE, counts, formatStart, newRounds, participants, matchResult, parseTeams, teamLine, teamNames, toRoman } from "@/lib/tournament";
 import {
-  GROUP_MAX,
   GROUP_MIN,
-  MAX_GROUPS,
   MAX_GROUP_TEAMS,
   allGroupsDone,
   drawLabel,
@@ -24,10 +22,12 @@ import {
   playoffView,
   qualifiers,
   topPlaces,
-  totalPairs,
   resetGroupsResults,
   setGroupsConfig,
-  validConfig,
+  setRoster,
+  placeRoster,
+  hasProgress,
+  schemesFor,
   schedule,
 } from "@/lib/tournament-groups";
 
@@ -183,7 +183,6 @@ function GroupsCard({ cat, ci, active, onClick }) {
 /* ---------- открытая категория ---------- */
 
 function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
-  const [bulkOpen, setBulkOpen] = useState(false);
   const { played, total } = groupsProgress(cat);
 
   function onKeyDown(e) {
@@ -238,9 +237,6 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
           </span>
           {editable ? (
             <>
-              <button type="button" className={cx("tb-btn", bulkOpen && "tb-btn--on")} onClick={() => setBulkOpen((v) => !v)}>
-                Внести пары списком
-              </button>
               <button
                 type="button"
                 className="tb-btn"
@@ -255,7 +251,7 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
                 type="button"
                 className="tb-btn tb-btn--danger"
                 onClick={() => {
-                  if (!confirm("Очистить категорию: имена пар, счета, время и жеребьёвку? Название останется.")) return;
+                  if (!confirm("Очистить категорию: список участников, счета, корты, время и жеребьёвку? Название останется.")) return;
                   edit((c) => Object.assign(c, newGroupsCategory(ci, c.groups, c.adv), { name: c.name, group: c.group, info: c.info }));
                 }}
               >
@@ -284,16 +280,24 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
         <p className="tb-desc-text">{cat.info}</p>
       ) : null}
 
+      {editable ? <RosterPanel cat={cat} edit={edit} /> : null}
       {editable ? <GroupsConfig cat={cat} edit={edit} /> : null}
 
-      {editable && bulkOpen ? <BulkPanel cat={cat} edit={edit} onClose={() => setBulkOpen(false)} /> : null}
+      {!cat.place ? (
+        <p className="tb-empty">
+          {editable ? "Пары ещё не распределены по группам — нажмите «Распределить» выше." : "Состав групп скоро появится."}
+        </p>
+      ) : null}
 
-      {cat.gm.map((_, g) => (
-        <GroupPanel key={g} cat={cat} g={g} editable={editable} edit={edit} />
-      ))}
-
-      <Playoff cat={cat} editable={editable} edit={edit} />
-      <Results cat={cat} />
+      {cat.place ? (
+        <>
+          {cat.gm.map((_, g) => (
+            <GroupPanel key={g} cat={cat} g={g} editable={editable} edit={edit} />
+          ))}
+          <Playoff cat={cat} editable={editable} edit={edit} />
+          <Results cat={cat} />
+        </>
+      ) : null}
     </div>
   );
 }
@@ -302,26 +306,6 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
 
 const ADV_TEXT = { 1: "1 место", 2: "1 и 2 места" };
 
-// Раскладывает N пар по G группам поровну: 14 на 4 → 4, 4, 3, 3. null — если
-// так не выйдет (в группе должно быть от GROUP_MIN до GROUP_MAX пар).
-function distribute(n, g) {
-  const base = Math.floor(n / g);
-  const extra = n % g;
-  if (base < GROUP_MIN || base + (extra ? 1 : 0) > GROUP_MAX) return null;
-  return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0));
-}
-
-// Все рабочие схемы для N пар: сколько групп и сколько мест выходит
-function schemesFor(n) {
-  const out = [];
-  for (let g = 1; g <= MAX_GROUPS; g++) {
-    const groups = distribute(n, g);
-    if (!groups) continue;
-    for (const adv of [1, 2]) if (validConfig(g, adv)) out.push({ groups, adv, key: `${g}-${adv}` });
-  }
-  return out;
-}
-
 function schemeText({ groups, adv }) {
   const q = groups.length * adv;
   const start = { 2: "финал", 4: "1/2", 8: "1/4", 16: "1/8" }[q];
@@ -329,110 +313,157 @@ function schemeText({ groups, adv }) {
 }
 
 const sameGroups = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const LOSE_TEXT = "Счета, корты, время и жеребьёвка в этой категории сбросятся. Список участников останется. Продолжить?";
 
-// Две настройки: число пар и схема. В списках только то, что складывается,
-// поэтому выбрать неработающий вариант нельзя.
+// Схема (группы и выход) и распределение участников по группам
 function GroupsConfig({ cat, edit }) {
-  const totals = Array.from({ length: MAX_GROUP_TEAMS - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).filter(
-    (n) => schemesFor(n).length
-  );
-  const schemes = schemesFor(cat.size);
+  const n = cat.roster.length;
+  const schemes = schemesFor(n);
   const current = schemes.find((sc) => sameGroups(sc.groups, cat.groups) && sc.adv === cat.adv);
+  const ready = n === cat.size && schemes.length > 0;
 
-  function apply(groups, adv) {
-    if (groupsProgress(cat).played > 0 && !confirm("Это изменение сбросит все счета и жеребьёвку. Имена пар останутся на своих номерах. Продолжить?")) return;
-    edit((c) => setGroupsConfig(c, groups, adv));
+  function applyScheme(sc) {
+    if (hasProgress(cat) && !confirm(LOSE_TEXT)) return;
+    edit((c) => setGroupsConfig(c, sc.groups, sc.adv));
   }
 
-  // Новое число пар: та же схема, если подходит, иначе ближайшая по числу групп
-  function setTotal(n) {
-    const list = schemesFor(n);
-    const G = cat.groups.length;
-    const pick =
-      list.find((sc) => sc.groups.length === G && sc.adv === cat.adv) ??
-      [...list].sort(
-        (a, b) =>
-          Math.abs(a.groups.length - G) - Math.abs(b.groups.length - G) || (a.adv === cat.adv ? -1 : 1)
-      )[0];
-    apply(pick.groups, pick.adv);
+  function place(random) {
+    if (hasProgress(cat) && !confirm(LOSE_TEXT)) return;
+    edit((c) => placeRoster(c, random));
   }
 
   return (
     <div className="tb-config">
       <div className="tb-board__infos">
-        <label className="tb-chip">
-          Пар всего
-          <select value={cat.size} onChange={(e) => setTotal(+e.target.value)}>
-            {totals.includes(cat.size) ? null : <option value={cat.size}>{cat.size}</option>}
-            {totals.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="tb-chip">
-          Схема
-          <select
-            value={current?.key ?? "custom"}
-            onChange={(e) => {
-              const sc = schemes.find((x) => x.key === e.target.value);
-              if (sc) apply(sc.groups, sc.adv);
-            }}
-          >
-            {current ? null : <option value="custom">{schemeText({ groups: cat.groups, adv: cat.adv })}</option>}
-            {schemes.map((sc) => (
-              <option key={sc.key} value={sc.key}>
-                {schemeText(sc)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <span className="tb-chip">
+          Участников <b>{pairs(n)}</b>
+        </span>
+        {schemes.length ? (
+          <label className="tb-chip">
+            Схема
+            <select
+              value={current?.key ?? "custom"}
+              onChange={(e) => {
+                const sc = schemes.find((x) => x.key === e.target.value);
+                if (sc) applyScheme(sc);
+              }}
+            >
+              {current ? null : <option value="custom">— выберите схему —</option>}
+              {schemes.map((sc) => (
+                <option key={sc.key} value={sc.key}>
+                  {schemeText(sc)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
+      {!schemes.length ? (
+        <p className="tb-config__note">
+          {n < GROUP_MIN ? `Добавьте участников: нужно хотя бы ${pairs(GROUP_MIN)}.` : `Для ${pairs(n)} нет подходящей схемы.`}
+        </p>
+      ) : (
+        <div className="tb-board__infos">
+          <span className="tb-chip">{cat.place ? "Пары распределены по группам" : "Пары ещё не распределены"}</span>
+          <button type="button" className="tb-btn" disabled={!ready} onClick={() => place(false)}>
+            Распределить по порядку
+          </button>
+          <button type="button" className="tb-btn tb-btn--dark" disabled={!ready} onClick={() => place(true)}>
+            🎲 Жеребьёвка групп
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-/* ---------- ввод пар списком ---------- */
+/* ---------- участники ---------- */
 
-function BulkPanel({ cat, edit, onClose }) {
-  const [text, setText] = useState(() => cat.teams.map(teamLine).filter(Boolean).join("\n"));
+function RosterPanel({ cat, edit }) {
+  const [listOpen, setListOpen] = useState(false);
+  const [text, setText] = useState("");
 
-  function apply(random) {
-    let list = parseTeams(text, MAX_GROUP_TEAMS);
-    if (!list.length) return;
-    if (list.length > cat.size) {
-      alert(`В группах ${pairs(cat.size)}, а в списке ${list.length}. Добавьте группы или пар в группах.`);
-      return;
-    }
-    if (groupsProgress(cat).played > 0 && !confirm("В категории уже есть счета. Расстановка пар сбросит все результаты. Продолжить?")) return;
-    if (random) list = shuffle(list);
+  // Изменение числа участников перестраивает группы — спросим, если есть что терять
+  function change(fn, sizeChanges) {
+    if (sizeChanges && hasProgress(cat) && !confirm(LOSE_TEXT)) return;
     edit((c) => {
-      c.teams = Array.from({ length: MAX_GROUP_TEAMS }, (_, i) => list[i] || { a: "", b: "" });
-      resetGroupsResults(c);
+      const roster = structuredClone(c.roster);
+      fn(roster);
+      setRoster(c, roster);
     });
-    onClose();
+  }
+
+  function openList() {
+    setText(cat.roster.map(teamLine).filter(Boolean).join("\n"));
+    setListOpen(true);
+  }
+
+  function applyList() {
+    const list = parseTeams(text, MAX_GROUP_TEAMS);
+    change((r) => r.splice(0, r.length, ...list), list.length !== cat.roster.length);
+    setListOpen(false);
   }
 
   return (
-    <div className="tb-panel tb-bulk">
-      <p>
-        Одна пара в строке, игроки через «/». Мест в группах: {totalPairs(cat.groups)}.
-        Пары попадают в группы по порядку: первые в группу A, следующие в B и так далее.
-      </p>
-      <textarea autoFocus rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Макс / Никита\nОлег / Игорь\nЖеня / Вася\n…"} />
-      <div className="tb-bulk__actions">
-        <button type="button" className="tb-btn tb-btn--accent" onClick={() => apply(false)}>
-          Расставить по порядку
-        </button>
-        <button type="button" className="tb-btn tb-btn--dark" onClick={() => apply(true)}>
-          🎲 Жеребьёвка групп (случайно)
-        </button>
-        <button type="button" className="tb-btn" onClick={onClose}>
-          Закрыть
+    <section className="tb-roster">
+      <div className="tb-roster__head">
+        <h3>Участники · {pairs(cat.roster.length)}</h3>
+        <p>Сначала внесите все пары категории, потом выберите схему и распределите их по группам.</p>
+        <button type="button" className={cx("tb-btn", listOpen && "tb-btn--on")} onClick={() => (listOpen ? setListOpen(false) : openList())}>
+          Внести списком
         </button>
       </div>
-    </div>
+
+      {listOpen ? (
+        <div className="tb-roster__list">
+          <p>Одна пара в строке, игроки через «/». Список заменит текущих участников.</p>
+          <textarea autoFocus rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Макс / Никита\nОлег / Игорь\n…"} />
+          <div className="tb-bulk__actions">
+            <button type="button" className="tb-btn tb-btn--accent" onClick={applyList}>
+              Сохранить список
+            </button>
+            <button type="button" className="tb-btn" onClick={() => setListOpen(false)}>
+              Закрыть
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <ol className="tb-roster__rows">
+        {cat.roster.map((pair, i) => (
+          <li key={i}>
+            <span className="tb-roster__num">{i + 1}</span>
+            {["a", "b"].map((f) => (
+              <input
+                key={f}
+                data-nav
+                className="tb-roster__input"
+                value={pair[f]}
+                placeholder="имя игрока"
+                onChange={(e) => change((r) => { r[i][f] = e.target.value; }, false)}
+              />
+            ))}
+            <button
+              type="button"
+              className="tb-roster__del"
+              title="Убрать пару"
+              aria-label="Убрать пару"
+              onClick={() => change((r) => r.splice(i, 1), true)}
+            >
+              ✕
+            </button>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        className="tb-btn"
+        disabled={cat.roster.length >= MAX_GROUP_TEAMS}
+        onClick={() => change((r) => r.push({ a: "", b: "" }), true)}
+      >
+        + Добавить пару
+      </button>
+    </section>
   );
 }
 
@@ -473,18 +504,7 @@ function GroupPanel({ cat, g, editable, edit }) {
                   <div className="tb-pair-cell">
                     <Avatar cat={cat} t={t} />
                     <span className="tb-row__names">
-                      {editable
-                        ? ["a", "b"].map((f) => (
-                            <input
-                              key={f}
-                              data-nav
-                              className="tb-name"
-                              value={cat.teams[t][f]}
-                              placeholder="+ имя игрока"
-                              onChange={(e) => edit((c) => { c.teams[t][f] = e.target.value; })}
-                            />
-                          ))
-                        : teamNames(cat, t).filter(Boolean).map((n, j) => <span key={j}>{n}</span>)}
+                      {teamNames(cat, t).filter(Boolean).map((n, j) => <span key={j}>{n}</span>)}
                     </span>
                   </div>
                 </td>

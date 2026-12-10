@@ -1642,3 +1642,122 @@ input.tb-score:disabled {
   font-size: 14px;
   line-height: 1.4;
 }
+
+/* участники категории */
+.tb-roster {
+  margin: 0 0 24px;
+  padding: 24px;
+  border-radius: 24px;
+  background: #fff;
+}
+
+.tb-roster__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.tb-roster__head h3 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.tb-roster__head p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.tb-roster__list {
+  margin-bottom: 16px;
+}
+
+.tb-roster__list p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.tb-roster__list textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+  font: inherit;
+}
+
+.tb-roster__rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 8px 24px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.tb-roster__rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tb-roster__num {
+  min-width: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+
+.tb-roster__input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+  font: inherit;
+}
+
+.tb-roster__del {
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0.5;
+}
+
+.tb-roster__del:hover {
+  opacity: 1;
+}
+
+/* предупреждения редактора турнира */
+.tb-alert {
+  position: sticky;
+  top: 12px;
+  z-index: 20;
+  margin: 0 0 16px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 1.45;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+}
+
+.tb-alert--error {
+  background: #fde8ea;
+  color: #8a1622;
+  border: 2px solid #e0485a;
+}
+
+.tb-alert--info {
+  background: #f3f9d8;
+  color: #2f3b1a;
+  border: 2px solid #c2e23c;
+}
+
+.tb-alert__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}

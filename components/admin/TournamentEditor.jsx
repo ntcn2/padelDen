@@ -34,32 +34,71 @@ export default function TournamentEditor({ tournament }) {
   const [error, setError] = useState("");
   const timer = useRef(null);
   const latest = useRef(data);
+  const dirty = useRef(false);
+  // Копия несохранённых правок в браузере: если сохранение не прошло (сайт
+  // обновился, пропал интернет), после перезагрузки их можно восстановить.
+  const backupKey = `tb-unsaved-${tournament.id}`;
+  const [backup, setBackup] = useState(null);
 
   useEffect(() => {
+    try {
+      const raw = localStorage.getItem(backupKey);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- читаем localStorage один раз после загрузки
+      if (raw) setBackup(JSON.parse(raw));
+    } catch {
+      localStorage.removeItem(backupKey);
+    }
     const warn = (e) => {
-      if (timer.current) e.preventDefault();
+      if (dirty.current) e.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+  }, [backupKey]);
 
   function update(patch) {
     const next = { ...latest.current, ...patch };
     latest.current = next;
+    dirty.current = true;
     setData(next);
     setStatus("pending");
+    try {
+      localStorage.setItem(backupKey, JSON.stringify({ at: Date.now(), data: next }));
+    } catch {
+      // нет места в браузере — сохраняем как обычно
+    }
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
       timer.current = null;
+      const sending = latest.current;
       setStatus("saving");
       try {
-        await saveTournament(tournament.id, latest.current);
-        if (!timer.current) setStatus("saved");
+        await saveTournament(tournament.id, sending);
+        if (!timer.current && latest.current === sending) {
+          dirty.current = false;
+          localStorage.removeItem(backupKey);
+          setStatus("saved");
+        }
       } catch (err) {
         setStatus("error");
-        setError(err instanceof Error ? err.message : "Не удалось сохранить");
+        const msg = err instanceof Error ? err.message : "";
+        setError(
+          /server action|deployment/i.test(msg)
+            ? "сайт обновился, пока страница была открыта. Обновите страницу (F5) и нажмите «Восстановить» — ваши правки сохранены в этом браузере."
+            : msg || "не удалось сохранить. Проверьте интернет и нажмите «Повторить»."
+        );
       }
     }, SAVE_DELAY);
+  }
+
+  function restoreBackup() {
+    const saved = backup;
+    setBackup(null);
+    update({ ...saved.data, mode: latest.current.mode });
+  }
+
+  function dropBackup() {
+    localStorage.removeItem(backupKey);
+    setBackup(null);
   }
 
   async function handlePublish() {
@@ -95,10 +134,32 @@ export default function TournamentEditor({ tournament }) {
 
   return (
     <>
-      {status !== "idle" ? (
-        <p className={`tb-save-status${status === "error" ? " tb-save-status--error" : ""}`}>
-          {status === "error" ? `Ошибка сохранения: ${error}` : STATUS_TEXT[status]}
-        </p>
+      {backup ? (
+        <div className="tb-alert tb-alert--info">
+          <b>Есть несохранённые правки</b> от {new Date(backup.at).toLocaleString("ru-RU")}. Они не дошли до сайта — можно
+          восстановить их и сохранить.
+          <div className="tb-alert__actions">
+            <button type="button" className="admin-btn admin-btn--accent admin-btn--sm" onClick={restoreBackup}>
+              Восстановить
+            </button>
+            <button type="button" className="admin-btn admin-btn--secondary admin-btn--sm" onClick={dropBackup}>
+              Не нужно
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {status === "error" ? (
+        <div className="tb-alert tb-alert--error">
+          <b>Изменения НЕ сохранены:</b> {error}
+          <div className="tb-alert__actions">
+            <button type="button" className="admin-btn admin-btn--secondary admin-btn--sm" onClick={() => update({})}>
+              Повторить
+            </button>
+          </div>
+        </div>
+      ) : status !== "idle" ? (
+        <p className="tb-save-status">{STATUS_TEXT[status]}</p>
       ) : null}
 
       <div className="admin-card tb-editor-card">
