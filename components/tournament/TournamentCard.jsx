@@ -16,7 +16,6 @@ export default function TournamentCard({ tournament }) {
       </span>
 
       <span className="tb-tour__title">{tournament.title || "Турнир"}</span>
-      {tournament.subtitle ? <span className="tb-tour__subtitle">{tournament.subtitle}</span> : null}
 
       <span className="tb-tour__cats">
         {tournament.categories.map((cat, i) => (
