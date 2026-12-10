@@ -1792,3 +1792,9 @@ input.tb-score:disabled {
   font-size: 14px;
   background: #fafaf7;
 }
+
+/* описание турнира — шире, переносы строк из админки сохраняются */
+.tb-subtitle {
+  max-width: 62em;
+  white-space: pre-line;
+}

@@ -36,7 +36,7 @@ export default async function TournamentPage({ params }) {
           </Link>
           <p className="eyebrow">{tournament.archived ? "Архив турниров" : "Турнир по паделу"}</p>
           <h1 className="news-hero__title">{tournament.title}</h1>
-          <p className="section-subtitle">
+          <p className="section-subtitle tb-subtitle">
             {tournament.subtitle ||
               "Нажми на категорию, чтобы открыть её сетку. Счёт обновляется сам."}
           </p>
