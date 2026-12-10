@@ -311,47 +311,50 @@ function distribute(n, g) {
   return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0));
 }
 
+// Все рабочие схемы для N пар: сколько групп и сколько мест выходит
+function schemesFor(n) {
+  const out = [];
+  for (let g = 1; g <= MAX_GROUPS; g++) {
+    const groups = distribute(n, g);
+    if (!groups) continue;
+    for (const adv of [1, 2]) if (validConfig(g, adv)) out.push({ groups, adv, key: `${g}-${adv}` });
+  }
+  return out;
+}
+
+function schemeText({ groups, adv }) {
+  const q = groups.length * adv;
+  const start = { 2: "финал", 4: "1/2", 8: "1/4", 16: "1/8" }[q];
+  return `${groupsWord(groups.length)} ${sizesText(groups)} · выходит ${ADV_TEXT[adv]} → ${pairs(q)}, плей-офф с ${start}`;
+}
+
+const sameGroups = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Две настройки: число пар и схема. В списках только то, что складывается,
+// поэтому выбрать неработающий вариант нельзя.
 function GroupsConfig({ cat, edit }) {
-  const [msg, setMsg] = useState("");
-  const G = cat.groups.length;
-  const q = qualifiers(cat);
+  const totals = Array.from({ length: MAX_GROUP_TEAMS - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).filter(
+    (n) => schemesFor(n).length
+  );
+  const schemes = schemesFor(cat.size);
+  const current = schemes.find((sc) => sameGroups(sc.groups, cat.groups) && sc.adv === cat.adv);
 
   function apply(groups, adv) {
-    if (!validConfig(groups.length, adv)) {
-      const allowed = Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).filter((n) => validConfig(n, adv));
-      setMsg(
-        `Так нельзя: ${groupsWord(groups.length)}, из каждой выходит ${ADV_TEXT[adv]} — в плей-офф выйдет ${pairs(groups.length * adv)}. ` +
-          `Нужно ровно 2, 4, 8 или 16 пар. При «${ADV_TEXT[adv]}» можно ${allowed.join(", ")} групп.`
-      );
-      return;
-    }
-    if (groupsProgress(cat).played > 0 && !confirm("Изменение групп сбросит все счета и жеребьёвку. Имена пар останутся на своих номерах. Продолжить?")) return;
-    setMsg("");
+    if (groupsProgress(cat).played > 0 && !confirm("Это изменение сбросит все счета и жеребьёвку. Имена пар останутся на своих номерах. Продолжить?")) return;
     edit((c) => setGroupsConfig(c, groups, adv));
   }
 
-  // Число групп, при которых N пар раскладываются и плей-офф складывается
-  const fitting = (n) =>
-    Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).filter((g) => distribute(n, g) && validConfig(g, cat.adv));
-
-  function tooMany(n, g) {
-    const ok = fitting(n);
-    setMsg(
-      `${pairs(n)} нельзя разложить на ${groupsWord(g)}: в группе должно быть от ${GROUP_MIN} до ${GROUP_MAX} пар. ` +
-        (ok.length ? `Для ${pairs(n)} подойдёт групп: ${ok.join(", ")}.` : `Для ${pairs(n)} при «${ADV_TEXT[cat.adv]}» подходящего числа групп нет.`)
-    );
-  }
-
+  // Новое число пар: та же схема, если подходит, иначе ближайшая по числу групп
   function setTotal(n) {
-    const groups = distribute(n, G);
-    if (!groups) return tooMany(n, G);
-    apply(groups, cat.adv);
-  }
-
-  function setCount(g) {
-    const groups = distribute(cat.size, g);
-    if (!groups) return tooMany(cat.size, g);
-    apply(groups, cat.adv);
+    const list = schemesFor(n);
+    const G = cat.groups.length;
+    const pick =
+      list.find((sc) => sc.groups.length === G && sc.adv === cat.adv) ??
+      [...list].sort(
+        (a, b) =>
+          Math.abs(a.groups.length - G) - Math.abs(b.groups.length - G) || (a.adv === cat.adv ? -1 : 1)
+      )[0];
+    apply(pick.groups, pick.adv);
   }
 
   return (
@@ -360,58 +363,32 @@ function GroupsConfig({ cat, edit }) {
         <label className="tb-chip">
           Пар всего
           <select value={cat.size} onChange={(e) => setTotal(+e.target.value)}>
-            {Array.from({ length: MAX_GROUP_TEAMS - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).map((n) => (
+            {totals.includes(cat.size) ? null : <option value={cat.size}>{cat.size}</option>}
+            {totals.map((n) => (
               <option key={n} value={n}>
                 {n}
-                {distribute(n, G) ? "" : " (нельзя)"}
               </option>
             ))}
           </select>
         </label>
         <label className="tb-chip">
-          Групп
-          <select value={G} onChange={(e) => setCount(+e.target.value)}>
-            {Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>
-                {n}
-                {fitting(cat.size).includes(n) ? "" : " (нельзя)"}
+          Схема
+          <select
+            value={current?.key ?? "custom"}
+            onChange={(e) => {
+              const sc = schemes.find((x) => x.key === e.target.value);
+              if (sc) apply(sc.groups, sc.adv);
+            }}
+          >
+            {current ? null : <option value="custom">{schemeText({ groups: cat.groups, adv: cat.adv })}</option>}
+            {schemes.map((sc) => (
+              <option key={sc.key} value={sc.key}>
+                {schemeText(sc)}
               </option>
             ))}
           </select>
         </label>
-        <label className="tb-chip">
-          Из группы выходят
-          <select value={cat.adv} onChange={(e) => apply(cat.groups, +e.target.value)}>
-            {[1, 2].map((a) => (
-              <option key={a} value={a}>
-                {ADV_TEXT[a]}
-                {validConfig(G, a) ? "" : " (нельзя)"}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="tb-chip tb-chip--accent">
-          {cat.size * 2} игроков · в плей-офф {pairs(q)} · с {playoffRoundName(cat)}
-        </span>
       </div>
-      <div className="tb-board__infos">
-        {cat.groups.map((n, g) => (
-          <label key={g} className="tb-chip">
-            Группа {groupLetter(g)}
-            <select
-              value={n}
-              onChange={(e) => apply(cat.groups.map((x, i) => (i === g ? +e.target.value : x)), cat.adv)}
-            >
-              {Array.from({ length: GROUP_MAX - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).map((k) => (
-                <option key={k} value={k}>
-                  {pairs(k)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
-      {msg ? <p className="tb-config__error">{msg}</p> : null}
     </div>
   );
 }
