@@ -1761,3 +1761,34 @@ input.tb-score:disabled {
   gap: 8px;
   margin-top: 10px;
 }
+
+/* ручная расстановка по группам */
+.tb-manual {
+  margin-top: 12px;
+}
+
+.tb-manual__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.tb-manual__group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.tb-manual__group select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  background: #fafaf7;
+}

@@ -26,6 +26,9 @@ import {
   setGroupsConfig,
   setRoster,
   placeRoster,
+  movePair,
+  moveAffects,
+  groupOffset,
   hasProgress,
   schemesFor,
   schedule,
@@ -321,6 +324,7 @@ function GroupsConfig({ cat, edit }) {
   const schemes = schemesFor(n);
   const current = schemes.find((sc) => sameGroups(sc.groups, cat.groups) && sc.adv === cat.adv);
   const ready = n === cat.size && schemes.length > 0;
+  const [manual, setManual] = useState(false);
 
   function applyScheme(sc) {
     if (hasProgress(cat) && !confirm(LOSE_TEXT)) return;
@@ -371,8 +375,63 @@ function GroupsConfig({ cat, edit }) {
           <button type="button" className="tb-btn tb-btn--dark" disabled={!ready} onClick={() => place(true)}>
             🎲 Жеребьёвка групп
           </button>
+          <button
+            type="button"
+            className={cx("tb-btn", manual && "tb-btn--accent")}
+            disabled={!ready}
+            onClick={() => setManual((v) => !v)}
+          >
+            {manual ? "Готово" : "✋ Расставить вручную"}
+          </button>
         </div>
       )}
+      {manual && ready ? <ManualPlacement cat={cat} edit={edit} /> : null}
+    </div>
+  );
+}
+
+/* ---------- ручная расстановка ---------- */
+
+// Каждое место в группе — выпадающий список участников. Выбор пары, которая
+// уже стоит в другом месте, меняет их местами.
+function ManualPlacement({ cat, edit }) {
+  const place = cat.place ?? cat.roster.map((_, k) => k);
+  const label = (ri) => `${ri + 1}. ${teamLine(cat.roster[ri]) || "без имени"}`;
+
+  function choose(slot, ri) {
+    const hit = moveAffects(cat, slot, ri);
+    const lose = [
+      hit.scores && "счёт матчей этих двух пар в группах",
+      hit.playoff && "жеребьёвка плей-офф",
+    ].filter(Boolean);
+    if (lose.length && !confirm(`Будут сброшены: ${lose.join(" и ")}. Корты и время останутся. Продолжить?`)) return;
+    edit((c) => movePair(c, slot, ri));
+  }
+
+  return (
+    <div className="tb-manual">
+      <p className="tb-config__note">
+        Выберите пару для каждого места. Если выбранная пара уже стоит в другой группе — они поменяются местами.
+      </p>
+      <div className="tb-manual__groups">
+        {cat.groups.map((size, g) => {
+          const off = groupOffset(cat, g);
+          return (
+            <div key={g} className="tb-manual__group">
+              <b>Группа {groupLetter(g)}</b>
+              {Array.from({ length: size }, (_, k) => off + k).map((slot) => (
+                <select key={slot} value={place[slot]} onChange={(e) => choose(slot, Number(e.target.value))}>
+                  {cat.roster.map((_, ri) => (
+                    <option key={ri} value={ri}>
+                      {label(ri)}
+                    </option>
+                  ))}
+                </select>
+              ))}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
