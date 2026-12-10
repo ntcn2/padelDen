@@ -145,6 +145,12 @@ function CategoryCard({ cat, ci, active, onClick, onRemove }) {
             <span>Старт</span>
             <b>{formatStart(cat)}</b>
           </span>
+          {cat.venue ? (
+            <span>
+              <span>Место</span>
+              <b>{cat.venue}</b>
+            </span>
+          ) : null}
           <span>
             <span>Верхняя сетка</span>
             <span>{pairs(cat.size)} · {matches(matchCount(cat, "up"))}</span>
@@ -248,6 +254,22 @@ function Board({ cat, ci, editable, edit, onRemove }) {
               Старт <b>{formatStart(cat)}</b>
             </span>
           )}
+          {editable ? (
+            <label className="tb-chip tb-chip--venue">
+              Место
+              <input
+                type="text"
+                value={cat.venue}
+                maxLength={80}
+                placeholder="Название падел-клуба"
+                onChange={(e) => edit((c) => { c.venue = e.target.value; })}
+              />
+            </label>
+          ) : cat.venue ? (
+            <span className="tb-chip">
+              Место <b>{cat.venue}</b>
+            </span>
+          ) : null}
           <span className="tb-chip tb-chip--accent">
             {playedCount(cat)} / {matches(matchCount(cat))}
           </span>

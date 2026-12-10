@@ -1798,3 +1798,9 @@ input.tb-score:disabled {
   max-width: 62em;
   white-space: pre-line;
 }
+
+/* место проведения категории */
+.tb-chip--venue input {
+  width: 220px;
+  max-width: 50vw;
+}
