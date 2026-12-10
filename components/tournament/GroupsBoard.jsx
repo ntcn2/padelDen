@@ -363,6 +363,7 @@ function GroupsConfig({ cat, edit }) {
             {Array.from({ length: MAX_GROUP_TEAMS - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).map((n) => (
               <option key={n} value={n}>
                 {n}
+                {distribute(n, G) ? "" : " (нельзя)"}
               </option>
             ))}
           </select>
@@ -373,7 +374,7 @@ function GroupsConfig({ cat, edit }) {
             {Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
                 {n}
-                {validConfig(n, cat.adv) ? "" : " (нельзя)"}
+                {fitting(cat.size).includes(n) ? "" : " (нельзя)"}
               </option>
             ))}
           </select>
