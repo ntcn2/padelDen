@@ -1614,3 +1614,21 @@ input.tb-score:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.tb-config {
+  margin: -8px 0 24px;
+}
+
+.tb-config .tb-board__infos {
+  margin: 0 0 8px;
+}
+
+.tb-config__error {
+  margin: 4px 0 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(220, 53, 69, 0.1);
+  color: #a3212f;
+  font-size: 14px;
+  line-height: 1.4;
+}

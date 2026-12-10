@@ -2,14 +2,16 @@
 
 import { useRef, useState } from "react";
 import { Avatar, Bracket, TeamRow, cx, matches, pairs, plural } from "@/components/tournament/TournamentBoard";
-import { BYE, MAX_TEAMS, counts, formatStart, newRounds, participants, matchResult, parseTeams, shuffle, teamLine, teamNames, toRoman } from "@/lib/tournament";
+import { BYE, counts, formatStart, newRounds, participants, matchResult, parseTeams, shuffle, teamLine, teamNames, toRoman } from "@/lib/tournament";
 import {
-  GROUP_SIZES,
+  GROUP_MAX,
+  GROUP_MIN,
+  MAX_GROUPS,
+  MAX_GROUP_TEAMS,
   allGroupsDone,
   drawLabel,
   groupDone,
   groupLetter,
-  groupSize,
   groupTable,
   groupsChampion,
   groupsCount,
@@ -22,13 +24,21 @@ import {
   playoffView,
   qualifiers,
   topPlaces,
+  totalPairs,
   resetGroupsResults,
-  resizeGroups,
+  setGroupsConfig,
+  validConfig,
   schedule,
 } from "@/lib/tournament-groups";
 
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 const groupsWord = (n) => plural(n, ["группа", "группы", "групп"]);
+// «по 3 пары» или «3–4 пары»
+function sizesText(groups) {
+  const lo = Math.min(...groups);
+  const hi = Math.max(...groups);
+  return lo === hi ? `по ${pairs(lo)}` : `${lo}–${pairs(hi)}`;
+}
 
 /**
  * Турнир «с группами»: категории → группы (каждый с каждым) → плей-офф.
@@ -105,7 +115,7 @@ export default function GroupsBoard({ cats, editable = false, onChange }) {
 function GroupsCard({ cat, ci, active, onClick }) {
   const { played, total } = groupsProgress(cat);
   const champ = groupsChampion(cat);
-  const G = groupsCount(cat.size);
+  const G = groupsCount(cat);
   const groupsDone = Array.from({ length: G }, (_, g) => groupDone(cat, g));
   return (
     <button type="button" onClick={onClick} className={cx("tb-cat", active && "tb-cat--active")}>
@@ -132,11 +142,11 @@ function GroupsCard({ cat, ci, active, onClick }) {
         </span>
         <span>
           <span>Группы</span>
-          <span>{groupsWord(G)} · по {pairs(groupSize(cat.size))}</span>
+          <span>{groupsWord(G)} · {sizesText(cat.groups)}</span>
         </span>
         <span>
           <span>Плей-офф</span>
-          <span>с {playoffRoundName(cat)} · {pairs(qualifiers(cat.size))}</span>
+          <span>с {playoffRoundName(cat)} · {pairs(qualifiers(cat))}</span>
         </span>
       </span>
 
@@ -246,7 +256,7 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
                 className="tb-btn tb-btn--danger"
                 onClick={() => {
                   if (!confirm("Очистить категорию: имена пар, счета, время и жеребьёвку? Название останется.")) return;
-                  edit((c) => Object.assign(c, newGroupsCategory(ci, c.size), { name: c.name, group: c.group, info: c.info }));
+                  edit((c) => Object.assign(c, newGroupsCategory(ci, c.groups, c.adv), { name: c.name, group: c.group, info: c.info }));
                 }}
               >
                 Очистить категорию
@@ -274,33 +284,7 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
         <p className="tb-desc-text">{cat.info}</p>
       ) : null}
 
-      {editable ? (
-        <div className="tb-board__infos">
-          <label className="tb-chip">
-            Количество пар
-            <select
-              value={cat.size}
-              onChange={(e) => {
-                const n = +e.target.value;
-                if (groupsProgress(cat).played > 0 && !confirm("Изменение количества пар заново разобьёт пары на группы и сбросит все счета и жеребьёвку. Имена останутся. Продолжить?")) return;
-                edit((c) => resizeGroups(c, n));
-              }}
-            >
-              {GROUP_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {pairs(n)} · {n * 2} игроков · {groupsWord(groupsCount(n))}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="tb-chip">
-            В группе <b>{pairs(groupSize(cat.size))} · {matches(schedule(cat.size).length)}</b>
-          </span>
-          <span className="tb-chip">
-            В плей-офф <b>{pairs(qualifiers(cat.size))} · с {playoffRoundName(cat)}</b>
-          </span>
-        </div>
-      ) : null}
+      {editable ? <GroupsConfig cat={cat} edit={edit} /> : null}
 
       {editable && bulkOpen ? <BulkPanel cat={cat} edit={edit} onClose={() => setBulkOpen(false)} /> : null}
 
@@ -314,19 +298,102 @@ function GroupsCategory({ cat, ci, editable, edit, onRemove }) {
   );
 }
 
+/* ---------- настройка групп ---------- */
+
+const ADV_TEXT = { 1: "1 место", 2: "1 и 2 места" };
+
+function GroupsConfig({ cat, edit }) {
+  const [msg, setMsg] = useState("");
+  const G = cat.groups.length;
+  const q = qualifiers(cat);
+
+  function apply(groups, adv) {
+    if (!validConfig(groups.length, adv)) {
+      const allowed = Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).filter((n) => validConfig(n, adv));
+      setMsg(
+        `Так нельзя: ${groupsWord(groups.length)}, из каждой выходит ${ADV_TEXT[adv]} — в плей-офф выйдет ${pairs(groups.length * adv)}. ` +
+          `Нужно ровно 2, 4, 8 или 16 пар. При «${ADV_TEXT[adv]}» можно ${allowed.join(", ")} групп.`
+      );
+      return;
+    }
+    if (groupsProgress(cat).played > 0 && !confirm("Изменение групп сбросит все счета и жеребьёвку. Имена пар останутся на своих номерах. Продолжить?")) return;
+    setMsg("");
+    edit((c) => setGroupsConfig(c, groups, adv));
+  }
+
+  function setCount(n) {
+    const groups = Array.from({ length: n }, (_, g) => cat.groups[g] ?? cat.groups[cat.groups.length - 1] ?? GROUP_MIN);
+    apply(groups, cat.adv);
+  }
+
+  return (
+    <div className="tb-config">
+      <div className="tb-board__infos">
+        <label className="tb-chip">
+          Групп
+          <select value={G} onChange={(e) => setCount(+e.target.value)}>
+            {Array.from({ length: MAX_GROUPS }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                {n}
+                {validConfig(n, cat.adv) ? "" : " (нельзя)"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="tb-chip">
+          Из группы выходят
+          <select value={cat.adv} onChange={(e) => apply(cat.groups, +e.target.value)}>
+            {[1, 2].map((a) => (
+              <option key={a} value={a}>
+                {ADV_TEXT[a]}
+                {validConfig(G, a) ? "" : " (нельзя)"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="tb-chip tb-chip--accent">
+          Всего {pairs(cat.size)} · в плей-офф {pairs(q)} · с {playoffRoundName(cat)}
+        </span>
+      </div>
+      <div className="tb-board__infos">
+        {cat.groups.map((n, g) => (
+          <label key={g} className="tb-chip">
+            Группа {groupLetter(g)}
+            <select
+              value={n}
+              onChange={(e) => apply(cat.groups.map((x, i) => (i === g ? +e.target.value : x)), cat.adv)}
+            >
+              {Array.from({ length: GROUP_MAX - GROUP_MIN + 1 }, (_, i) => GROUP_MIN + i).map((k) => (
+                <option key={k} value={k}>
+                  {pairs(k)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      {msg ? <p className="tb-config__error">{msg}</p> : null}
+    </div>
+  );
+}
+
 /* ---------- ввод пар списком ---------- */
 
 function BulkPanel({ cat, edit, onClose }) {
   const [text, setText] = useState(() => cat.teams.map(teamLine).filter(Boolean).join("\n"));
 
   function apply(random) {
-    let list = parseTeams(text);
+    let list = parseTeams(text, MAX_GROUP_TEAMS);
     if (!list.length) return;
+    if (list.length > cat.size) {
+      alert(`В группах ${pairs(cat.size)}, а в списке ${list.length}. Добавьте группы или пар в группах.`);
+      return;
+    }
     if (groupsProgress(cat).played > 0 && !confirm("В категории уже есть счета. Расстановка пар сбросит все результаты. Продолжить?")) return;
     if (random) list = shuffle(list);
     edit((c) => {
-      c.teams = Array.from({ length: MAX_TEAMS }, (_, i) => list[i] || { a: "", b: "" });
-      resizeGroups(c, GROUP_SIZES.find((s) => s >= list.length) ?? 16);
+      c.teams = Array.from({ length: MAX_GROUP_TEAMS }, (_, i) => list[i] || { a: "", b: "" });
+      resetGroupsResults(c);
     });
     onClose();
   }
@@ -334,7 +401,7 @@ function BulkPanel({ cat, edit, onClose }) {
   return (
     <div className="tb-panel tb-bulk">
       <p>
-        Одна пара в строке, игроки через «/». В турнире может быть {GROUP_SIZES.join(", ")} пар — если строк другое число, возьмём ближайший больший размер.
+        Одна пара в строке, игроки через «/». Мест в группах: {totalPairs(cat.groups)}.
         Пары попадают в группы по порядку: первые в группу A, следующие в B и так далее.
       </p>
       <textarea autoFocus rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Макс / Никита\nОлег / Игорь\nЖеня / Вася\n…"} />
@@ -363,9 +430,9 @@ function GroupPanel({ cat, g, editable, edit }) {
       <div className="tb-panel__head">
         <h3>Группа {groupLetter(g)}</h3>
         <p>
-          {pairs(groupSize(cat.size))}, каждая играет с каждой.{" "}
-          {cat.size === 12
-            ? "Победитель группы выходит в плей-офф, 2-е и 3-е места выбывают."
+          {pairs(cat.groups[g])}, каждая играет с каждой.{" "}
+          {topPlaces(cat) === 1
+            ? "Победитель группы выходит в плей-офф, остальные места выбывают."
             : "Первые два места выходят в плей-офф."}
           {done ? "" : " Очная встреча при равенстве побед учитывается, когда сыграны все матчи группы."}
         </p>
@@ -384,8 +451,8 @@ function GroupPanel({ cat, g, editable, edit }) {
           </thead>
           <tbody>
             {rows.map(({ t, st, place }) => (
-              <tr key={t} className={done && place <= topPlaces(cat.size) ? "is-top" : ""}>
-                <td className="tb-place">{done && place <= topPlaces(cat.size) ? `✓ ${place}` : place}</td>
+              <tr key={t} className={done && place <= topPlaces(cat) ? "is-top" : ""}>
+                <td className="tb-place">{done && place <= topPlaces(cat) ? `✓ ${place}` : place}</td>
                 <td>
                   <div className="tb-pair-cell">
                     <Avatar cat={cat} t={t} />
@@ -523,7 +590,7 @@ function Playoff({ cat, editable, edit }) {
     if (cat.draw && playedInPlayoff && !confirm("В плей-офф уже есть счета. Новая жеребьёвка сбросит их. Продолжить?")) return;
     edit((c) => {
       c.draw = makeDraw(c);
-      c.up = newRounds("up", qualifiers(c.size));
+      c.up = newRounds("up", qualifiers(c));
     });
   }
 
@@ -540,8 +607,8 @@ function Playoff({ cat, editable, edit }) {
         <div className="tb-panel__head">
           <h3>Плей-офф</h3>
           <p>
-            {cat.size === 12
-              ? "Выходят только победители групп, 2-е и 3-е места выбывают. Играют полуфиналы и финал."
+            {topPlaces(cat) === 1
+              ? "Выходят только победители групп, пары плей-офф определяются жеребьёвкой."
               : "Победитель группы играет со вторым местом другой группы."}{" "}
             Пары определяет жеребьёвка после того, как сыграны все группы.
           </p>
@@ -580,7 +647,7 @@ const MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
 function Results({ cat }) {
   const rows = groupsStandings(cat);
-  const q = qualifiers(cat.size);
+  const q = qualifiers(cat);
   return (
     <section className="tb-panel tb-results">
       <div className="tb-panel__head">
